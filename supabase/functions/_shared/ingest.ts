@@ -1198,6 +1198,38 @@ export async function generateGeminiImage(
 export const FALLBACK_IMAGE =
   "https://images.unsplash.com/photo-1504711434969-e33886168f5c?w=1200&h=675&fit=crop";
 
+/**
+ * The credit line for an image we did not make: the site it was taken from,
+ * as a bare host name ("techradar.com"). Stored in articles.image_credit and
+ * shown under the photo.
+ *
+ * The host of the page, not the feed's name: feed titles are free text
+ * ("All Content from Business Insider · rss", "טכנולוגיה") and some belong to
+ * aggregators, while the host is always where the photo was actually found.
+ */
+export function imageCreditFromUrl(pageUrl: string | null | undefined): string | null {
+  try {
+    const host = new URL(String(pageUrl || "")).hostname.toLowerCase().replace(/^www\./, "");
+    return host || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * True for an Israeli publication: a .il site, or a story whose source
+ * headline is in Hebrew. Their photos usually belong to a photographer or an
+ * agency rather than to the site, so the pipeline does not copy them and
+ * generates an image instead.
+ */
+export function isIsraeliSource(
+  pageUrl: string | null | undefined,
+  sourceTitle: string | null | undefined,
+): boolean {
+  const host = imageCreditFromUrl(pageUrl) || "";
+  return /\.il$/.test(host) || /[֐-׿]/.test(sourceTitle || "");
+}
+
 
 /**
  * Mirrors a source image into our bucket and returns its public URL.

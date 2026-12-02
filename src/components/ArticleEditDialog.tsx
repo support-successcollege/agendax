@@ -136,8 +136,29 @@ const ArticleEditDialog = ({ article, open, onOpenChange, onSave }: ArticleEditD
           
           <ImageUpload
             value={editedArticle.imageUrl}
-            onChange={(url) => setEditedArticle({ ...editedArticle, imageUrl: url })}
+            onChange={(url) =>
+              // A different image has a different origin: the old credit
+              // leaves with the old image and the editor fills in the new one.
+              setEditedArticle({
+                ...editedArticle,
+                imageUrl: url,
+                imageCredit: url === editedArticle.imageUrl ? editedArticle.imageCredit : "",
+              })
+            }
           />
+
+          <div className="space-y-2">
+            <Label htmlFor="imageCredit">קרדיט תמונה</Label>
+            <Input
+              id="imageCredit"
+              value={editedArticle.imageCredit ?? ""}
+              onChange={(e) => setEditedArticle({ ...editedArticle, imageCredit: e.target.value })}
+              placeholder="למשל: techradar.com, שם הצלם או הסוכנות"
+            />
+            <p className="text-xs text-muted-foreground">
+              חובה כשהתמונה לא הוכנה על ידינו. תמונה שלנו: להשאיר ריק. הקרדיט מוצג מתחת לתמונה בכתבה.
+            </p>
+          </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">

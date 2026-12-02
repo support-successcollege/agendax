@@ -18,6 +18,12 @@ export interface Article {
   categorySlug: string;
   date: string;
   imageUrl: string;
+  /**
+   * Who the lead image belongs to when it is not ours: the site it was taken
+   * from, a photographer or an agency. Null means the image is our own and no
+   * credit line is shown. Undefined means the row was loaded without it.
+   */
+  imageCredit?: string | null;
   author: string;
   /**
    * Links the byline to its profile. Null for the plain newsroom byline, and
@@ -44,6 +50,7 @@ interface DbArticle {
   category_slug: string;
   date: string;
   image_url: string;
+  image_credit?: string | null;
   author: string;
   author_slug: string | null;
   is_breaking: boolean | null;
@@ -64,6 +71,7 @@ const mapDbToArticle = (db: Partial<DbArticle> & { id: string; title: string; ex
   categorySlug: db.category_slug,
   date: db.date,
   imageUrl: db.image_url,
+  imageCredit: "image_credit" in db ? (db.image_credit ?? null) : undefined,
   author: db.author,
   authorSlug: db.author_slug ?? null,
   isBreaking: db.is_breaking ?? false,
@@ -82,6 +90,11 @@ const mapArticleToDb = (article: Omit<Article, "id">) => ({
   category_slug: article.categorySlug,
   date: article.date,
   image_url: article.imageUrl,
+  // Written only when the caller actually holds a credit value: forms that
+  // never loaded it (list rows, imports) must not reset it to null.
+  ...(article.imageCredit !== undefined
+    ? { image_credit: article.imageCredit?.trim() || null }
+    : {}),
   author: article.author,
   author_slug: article.authorSlug ?? null,
   is_breaking: article.isBreaking ?? false,

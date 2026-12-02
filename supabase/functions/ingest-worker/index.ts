@@ -20,6 +20,8 @@ import {
   fetchFeed,
   generateImage,
   htmlToText,
+  imageCreditFromUrl,
+  isIsraeliSource,
   mirrorImageToBucket,
   json,
   loadCategoryStats,
@@ -462,12 +464,24 @@ async function processItem(supabase: any, item: Item, slotStepMinutes: number): 
   // AI generation → stock fallback. The source image is almost always the
   // better one — it is the actual photo the story is about — and generation
   // is both quota-limited and generic by comparison.
+  //
+  // Two rules sit on top of that order. A photo we did not make is credited
+  // to the site it came from (image_credit, shown under the photo). And an
+  // Israeli publication's photo is not copied at all — it usually belongs to
+  // a photographer or an agency, not to the site — so those stories get a
+  // generated image.
+  const mirrorAllowed =
+    !!item.source_image_url &&
+    !isIsraeliSource(resolvedUrl, item.source_title) &&
+    !isIsraeliSource(item.url, item.source_title);
+  const mirroredUrl = mirrorAllowed
+    ? await mirrorImageToBucket(supabase, item.source_image_url as string)
+    : null;
   const imageUrl =
-    (item.source_image_url
-      ? await mirrorImageToBucket(supabase, item.source_image_url)
-      : null) ||
+    mirroredUrl ||
     (await generateImage(supabase, article.image_prompt)) ||
     FALLBACK_IMAGE;
+  const imageCredit = mirroredUrl ? imageCreditFromUrl(resolvedUrl) : null;
 
   // --- 6. Save as draft ----------------------------------------------------
   // Sources carry no category: the writer, who read the full article, files
@@ -502,6 +516,7 @@ async function processItem(supabase: any, item: Item, slotStepMinutes: number): 
       category,
       category_slug,
       image_url: imageUrl,
+      image_credit: imageCredit,
       // The pipeline always signs as the newsroom. A staff writer's name goes
       // on a story only when an editor picks them in the article form.
       author: "חדשות AgendaX",

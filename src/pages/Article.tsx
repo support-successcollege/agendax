@@ -122,7 +122,7 @@ const Article = () => {
           </div>
         </div>
 
-        <div className="container mt-5">
+        <figure className="container mt-5">
           <OptimizedImage
             src={article.imageUrl}
             alt={article.title}
@@ -134,7 +134,13 @@ const Article = () => {
             wrapperClassName="max-w-4xl mx-auto w-full aspect-video overflow-hidden bg-surface-2"
             className="w-full h-full object-cover"
           />
-        </div>
+          {/* Shown only for an image we did not make ourselves. */}
+          {article.imageCredit && (
+            <figcaption className="max-w-4xl mx-auto mt-1.5 text-[12px] leading-snug text-muted-foreground">
+              מקור התמונה: <span dir="ltr">{article.imageCredit}</span>
+            </figcaption>
+          )}
+        </figure>
 
         {/* Article Content */}
         <div className="container">

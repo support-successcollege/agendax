@@ -320,7 +320,14 @@ async function fixOne(supabase: any, article: Article): Promise<Record<string, u
   if ("error" in image) {
     return { id: article.id, title: article.title, ok: false, error: image.error };
   }
-  const { error } = await supabase.from("articles").update({ image_url: image.url }).eq("id", article.id);
+  // The credit follows the image: a generated one is ours and carries none,
+  // a library photograph names the library. Either way the previous image's
+  // credit must not stay behind on the new one.
+  const imageCredit = image.model.startsWith("pexels") ? "Pexels" : null;
+  const { error } = await supabase
+    .from("articles")
+    .update({ image_url: image.url, image_credit: imageCredit })
+    .eq("id", article.id);
   if (error) return { id: article.id, title: article.title, ok: false, error: error.message };
   await dropSocialRenders(supabase, article.id);
   return {

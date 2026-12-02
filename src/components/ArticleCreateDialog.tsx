@@ -161,6 +161,19 @@ const ArticleCreateDialog = ({ open, onOpenChange, onSave, initialArticle }: Art
             onChange={(url) => setNewArticle({ ...newArticle, imageUrl: url })}
           />
 
+          <div className="space-y-2">
+            <Label htmlFor="newImageCredit">קרדיט תמונה</Label>
+            <Input
+              id="newImageCredit"
+              value={newArticle.imageCredit ?? ""}
+              onChange={(e) => setNewArticle({ ...newArticle, imageCredit: e.target.value })}
+              placeholder="למשל: techradar.com, שם הצלם או הסוכנות"
+            />
+            <p className="text-xs text-muted-foreground">
+              חובה כשהתמונה לא הוכנה על ידינו. תמונה שלנו: להשאיר ריק. הקרדיט מוצג מתחת לתמונה בכתבה.
+            </p>
+          </div>
+
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="category">קטגוריה *</Label>

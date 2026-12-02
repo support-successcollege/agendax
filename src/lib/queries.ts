@@ -15,7 +15,7 @@ const db: any = supabase;
 
 // Columns needed for article list views (excludes heavy `content` field).
 export const ARTICLE_LIST_COLUMNS =
-  "id, slug, title, excerpt, category, category_slug, date, image_url, author, is_breaking, is_featured, is_draft, scheduled_at, published_at, created_at, content_updated_at, author_slug";
+  "id, slug, title, excerpt, category, category_slug, date, image_url, image_credit, author, is_breaking, is_featured, is_draft, scheduled_at, published_at, created_at, content_updated_at, author_slug";
 
 /** Rows per request when the admin panel pages through every article. */
 const ARTICLE_PAGE_SIZE = 1000;
@@ -38,6 +38,9 @@ export const mapDbToArticle = (dbRow: any): Article => ({
   categorySlug: dbRow.category_slug,
   date: dbRow.date,
   imageUrl: dbRow.image_url,
+  // Left undefined when the row was read without the column, so a save made
+  // from such a row cannot wipe a credit it never loaded.
+  imageCredit: "image_credit" in dbRow ? (dbRow.image_credit ?? null) : undefined,
   author: dbRow.author,
   authorSlug: dbRow.author_slug ?? null,
   isBreaking: dbRow.is_breaking ?? false,
