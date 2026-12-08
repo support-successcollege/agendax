@@ -44,12 +44,15 @@ const israelToday = () =>
 const hoursAgo = (n: number) => new Date(Date.now() - n * 3600_000).toISOString();
 
 /**
- * How far back to look. social-publish refuses a story older than 24 hours at
- * its slot (by its source date), and the next hit slot can be up to ~13 hours
- * away, so a pick older than this would be cancelled at the door. On 19/10
- * three 36-hour picks were.
+ * How far back a candidate's source date may be. social-publish cancels a
+ * story older than ingest_config.max_story_age_hours (24) at its slot, judged
+ * by the source date. Over 1-8/12/2026 the median article went live 9.8 hours
+ * after its source, so a 10-hour window left one candidate. Hit slots are
+ * 12:15 and 20:15 Israel and this runs at 06:00 and 15:00, so the next slot
+ * is at most 6 hours 15 minutes away: 14 hours plus that stays under 24.
+ * A 24-hour window would be cancelled at the door.
  */
-const FRESH_HOURS = 10;
+const FRESH_HOURS = 14;
 
 /** The same test the publish gate uses: a stock photo is not an image. */
 const hasRealImage = (url: string | null) => {

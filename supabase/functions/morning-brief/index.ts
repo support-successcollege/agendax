@@ -17,6 +17,30 @@ function israelDate(d: Date): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 }
 
+// The model sometimes returns the tool list as a JSON string, or wraps it in
+// an object. Calling .filter on that throws and the whole run 500s, so both
+// the brief and the deals are lost. Normalize to an array instead.
+function asArray(v: unknown, key: string, depth = 0): any[] {
+  if (Array.isArray(v)) return v;
+  if (depth > 4) return [];
+  if (typeof v === "string") {
+    const trimmed = v.trim();
+    if (!trimmed) return [];
+    try {
+      return asArray(JSON.parse(trimmed), key, depth + 1);
+    } catch {
+      return [];
+    }
+  }
+  if (v && typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    if (key in o) return asArray(o[key], key, depth + 1);
+    if ("text" in o || "company" in o) return [o];
+    return Object.values(o);
+  }
+  return [];
+}
+
 type ArticleRow = { id: string; slug: string | null; title: string; excerpt: string; content: string; category: string };
 
 Deno.serve(async (req) => {
@@ -100,7 +124,7 @@ Deno.serve(async (req) => {
       tool_choice: { type: "function", function: { name: "write_brief" } },
     });
 
-    const briefItems = (((toolArgs(briefResp).items as any[]) || []))
+    const briefItems = asArray(toolArgs(briefResp).items, "items")
       .filter((it) => it?.text)
       .slice(0, 5)
       .map((it) => {
@@ -109,9 +133,12 @@ Deno.serve(async (req) => {
       });
 
     if (briefItems.length >= 3) {
+      // created_at is the column default, so the first insert keeps 05:40.
+      // Sending it on every upsert made the 10:10 retry the only timestamp
+      // on the row, even when this run had already saved the brief.
       const { error } = await supabase
         .from("daily_briefs")
-        .upsert({ brief_date: day, items: briefItems, created_at: new Date().toISOString() }, { onConflict: "brief_date" });
+        .upsert({ brief_date: day, items: briefItems }, { onConflict: "brief_date" });
       if (error) console.error("daily_briefs upsert failed", error.message);
       else {
         briefSaved = true;
@@ -173,7 +200,7 @@ Deno.serve(async (req) => {
       tool_choice: { type: "function", function: { name: "extract_deals" } },
     });
 
-    const dealRows = (((toolArgs(dealsResp).deals as any[]) || []))
+    const dealRows = asArray(toolArgs(dealsResp).deals, "deals")
       .filter((d) => d?.company && ["funding", "exit", "ma", "ipo"].includes(d?.kind))
       .slice(0, 12)
       .map((d) => ({

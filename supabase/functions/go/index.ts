@@ -60,9 +60,17 @@ Deno.serve(async (req) => {
   // the Hebrew slug threw on the way out and the redirect answered 500. The
   // reader never sees this form: they clicked the short link, and the browser
   // shows the address decoded.
+  // Canonical article path. The route is /article/$id and the segment is the slug.
   const target = `${SITE_URL}/article/${encodeURIComponent(rows[0].slug || rows[0].id)}`;
-  // Tagged so a visit from a private message can be told apart from the rest
-  // of the social traffic.
-  const source = url.searchParams.get("s") || "dm";
-  return redirect(`${target}?utm_source=${encodeURIComponent(source)}&utm_medium=social`);
+  // Incoming utm_* wins. The short link's own tags (s=ig|fb|dm, medium=social)
+  // fill only the keys the caller did not set, so the existing DM links keep
+  // working and a hand-built UTM is not replaced.
+  const params = new URLSearchParams();
+  for (const [key, value] of url.searchParams) {
+    if (key.toLowerCase().startsWith("utm_") && value !== "") params.append(key, value);
+  }
+  const has = (name: string) => [...params.keys()].some((k) => k.toLowerCase() === name);
+  if (!has("utm_source")) params.set("utm_source", url.searchParams.get("s") || "dm");
+  if (!has("utm_medium")) params.set("utm_medium", "social");
+  return redirect(`${target}?${params.toString()}`);
 });

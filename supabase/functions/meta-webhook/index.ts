@@ -180,7 +180,18 @@ serve(async (req) => {
     }
 
     const events = extractEvents(payload, ourIds);
-    if (events.length === 0) return new Response("ok", { status: 200 });
+    if (events.length === 0) {
+      // Object type and field names only. A delivery with nothing we handle
+      // (a like, a read, an echo) is not a failure, and the payload itself
+      // can carry a comment or a sender id, so none of it is logged.
+      const objectType = String(payload?.object ?? "unknown");
+      const kinds = ((payload?.entry ?? []) as any[]).flatMap((entry) => [
+        ...((entry?.changes ?? []) as any[]).map((change) => `${objectType}:${String(change?.field ?? "unknown")}`),
+        ...((entry?.messaging ?? []) as any[]).map(() => `${objectType}:messaging`),
+      ]);
+      console.log(`meta-webhook: no events (${[...new Set(kinds)].join(",") || "no-fields"})`);
+      return new Response("ok", { status: 200 });
+    }
 
     const { data: ruleRows } = await supabase
       .from("social_automations")
