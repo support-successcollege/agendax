@@ -25,7 +25,7 @@ import {
   corsHeaders,
   htmlToText,
   json,
-  mdToArticleHtml,
+  READ_ALSO_PREFIX,
   readAlsoHtml,
   relatedLiveArticles,
   toolArgs,
@@ -38,8 +38,10 @@ import {
   failing,
   hasWhyItMatters,
   MIN_SUBHEADS,
+  subheadCount,
   TITLE_MAX,
   TITLE_MIN,
+  wordCount,
   type AuditableArticle,
   type Check,
 } from "../_shared/quality.ts";
@@ -80,33 +82,141 @@ async function storeAudit(supabase: any, id: string, score: number, checks: Chec
 }
 
 // ---------------------------------------------------------------- the writer
+//
+// The sweep used to flatten the article to text and rebuild it as Markdown.
+// Lists and Tailwind classes did not survive that, and a failed "why it
+// matters" check still replaced the title and the excerpt. The model now
+// returns only the missing piece. The HTML that is already on the page stays.
 
-const REWRITE_TOOL = {
-  type: "function",
-  function: {
-    name: "rewrite_article",
-    description: "Returns the corrected fields of a Hebrew news article.",
-    parameters: {
-      type: "object",
-      properties: {
-        title: { type: "string", description: `Hebrew headline, ${TITLE_MIN}-${TITLE_MAX} characters.` },
-        excerpt: { type: "string", description: `Hebrew summary, ${EXCERPT_MIN}-${EXCERPT_MAX} characters.` },
-        body: {
-          type: "string",
-          description:
-            "The full article body in Markdown: ## subheadings, paragraphs, and a '## למה זה חשוב לך' section near the end.",
-        },
-      },
-      required: ["title", "excerpt", "body"],
-    },
-  },
+const H2_OPEN =
+  '<h2 class="text-2xl md:text-3xl font-bold text-foreground mt-8 mb-4 border-b-2 border-primary/20 pb-2">';
+const P_OPEN = '<p class="text-foreground/90 leading-relaxed mb-4">';
+
+function escapeHtml(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function asList(v: unknown): string[] {
+  if (Array.isArray(v)) return v.map((item) => String(item ?? "")).filter((item) => item.trim());
+  if (typeof v === "string" && v.trim()) {
+    try {
+      return asList(JSON.parse(v));
+    } catch {
+      return [v];
+    }
+  }
+  return [];
+}
+
+/** New block goes before "why it matters" or "read also", so both stay last. */
+function insertBeforeTail(html: string, block: string): string {
+  const markers = [html.indexOf('<div class="why-it-matters">'), html.indexOf(READ_ALSO_PREFIX)].filter((i) => i >= 0);
+  if (markers.length === 0) return html + block;
+  const at = Math.min(...markers);
+  return html.slice(0, at) + block + html.slice(at);
+}
+
+function whyBlock(text: string): string {
+  const parts = text.split(/\n+/).map((s) => s.trim()).filter(Boolean).slice(0, 4);
+  if (parts.length === 0) return "";
+  const paras = parts.map((part) => `${P_OPEN}${escapeHtml(part)}</p>`).join("");
+  return `<div class="why-it-matters">${H2_OPEN}למה זה חשוב לך</h2>${paras}</div>`;
+}
+
+function paragraphBlock(texts: string[]): string {
+  return texts
+    .map((text) => text.trim())
+    .filter(Boolean)
+    .slice(0, 6)
+    .map((text) => `${P_OPEN}${escapeHtml(text)}</p>`)
+    .join("");
+}
+
+/** Puts an h2 in front of the paragraph that contains `before`. No match, no change. */
+function insertSubheads(html: string, items: { heading?: string; before?: string }[]): string {
+  let out = html;
+  for (const item of items) {
+    const heading = String(item?.heading ?? "").trim().slice(0, 120);
+    const anchor = String(item?.before ?? "").trim().slice(0, 80);
+    if (heading.length < 2 || anchor.length < 12) continue;
+    if (out.includes(`>${escapeHtml(heading)}<`) || out.includes(`>${heading}<`)) continue;
+    const idx = out.indexOf(anchor);
+    if (idx < 0) continue;
+    const regionStart = Math.max(0, idx - 800);
+    const matches = [...out.slice(regionStart, idx).matchAll(/<(p|h2|h3|ul|ol|blockquote)\b/gi)];
+    if (matches.length === 0) continue;
+    const last = matches[matches.length - 1];
+    const start = regionStart + (last.index ?? 0);
+    out = out.slice(0, start) + `${H2_OPEN}${escapeHtml(heading)}</h2>` + out.slice(start);
+  }
+  return out;
+}
+
+type Repair = {
+  title?: string;
+  excerpt?: string;
+  why_it_matters?: string;
+  extra_paragraphs?: unknown;
+  subheads?: { heading?: string; before?: string }[];
 };
 
+function repairTool(broken: Check[]) {
+  const ids = new Set(broken.map((c) => c.id));
+  const properties: Record<string, unknown> = {};
+  const required: string[] = [];
+  if (ids.has("title_length")) {
+    properties.title = { type: "string", description: `Hebrew headline, ${TITLE_MIN}-${TITLE_MAX} characters, same meaning.` };
+    required.push("title");
+  }
+  if (ids.has("excerpt_length")) {
+    properties.excerpt = { type: "string", description: `Hebrew summary, ${EXCERPT_MIN}-${EXCERPT_MAX} characters.` };
+    required.push("excerpt");
+  }
+  if (ids.has("why_it_matters")) {
+    properties.why_it_matters = {
+      type: "string",
+      description: "2-4 Hebrew sentences. Plain text, no HTML, no markdown.",
+    };
+    required.push("why_it_matters");
+  }
+  if (ids.has("body_length")) {
+    properties.extra_paragraphs = {
+      type: "array",
+      items: { type: "string" },
+      description: "New paragraphs that expand what is already written. Plain text. Facts already in the article only.",
+    };
+    required.push("extra_paragraphs");
+  }
+  if (ids.has("subheads")) {
+    properties.subheads = {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          heading: { type: "string" },
+          before: { type: "string", description: "20-60 characters copied exactly from the paragraph this heading should precede." },
+        },
+        required: ["heading", "before"],
+      },
+    };
+    required.push("subheads");
+  }
+  return {
+    type: "function",
+    function: {
+      name: "repair_article",
+      description: "Only the missing pieces. Do not return the article body.",
+      parameters: { type: "object", properties, required, additionalProperties: false },
+    },
+  };
+}
+
 /**
- * One model call that repairs the writing-level failures. It is given the
- * article as it stands, its source material, and the exact list of what failed.
+ * One model call for the writing checks that failed. It does not get to
+ * return a new body: the caller inserts the pieces into the HTML that is
+ * already stored.
  */
-async function rewrite(article: Article, broken: Check[]): Promise<{ title: string; excerpt: string; body: string }> {
+async function repair(article: Article, broken: Check[]): Promise<Repair> {
   const asks = broken.map((c) => {
     switch (c.id) {
       case "title_length":
@@ -114,32 +224,31 @@ async function rewrite(article: Article, broken: Check[]): Promise<{ title: stri
       case "excerpt_length":
         return `- התקציר: ${c.detail}. כתוב תקציר באורך ${EXCERPT_MIN}-${EXCERPT_MAX} תווים.`;
       case "body_length":
-        return `- הגוף: ${c.detail}. הרחב את מה שכבר כתוב — הקשר, השלכות והסבר — בלי להוסיף שום עובדה שאינה בחומר.`;
+        return `- הגוף: ${c.detail}. החזר פסקאות חדשות שמרחיבות את מה שכבר כתוב, בלי עובדה שאינה בכתבה.`;
       case "subheads":
-        return `- חלוקה: ${c.detail}. הוסף לפחות ${MIN_SUBHEADS} כותרות משנה (##) שמחלקות את הטקסט הקיים.`;
+        return `- חלוקה: ${c.detail}. החזר כותרות משנה, ולכל אחת ציטוט מדויק של 20-60 תווים מהפסקה שלפניה היא תבוא.`;
       case "why_it_matters":
-        return `- הוסף בסוף סקשן "## למה זה חשוב לך" עם 2-4 משפטים על מה זה אומר לקורא הישראלי.`;
+        return `- הוסף 2-4 משפטים לסקשן "למה זה חשוב לך", על מה זה אומר לקורא, רק ממה שכבר כתוב.`;
       default:
         return "";
     }
   }).filter(Boolean);
 
   const sourceMaterial = htmlToText(article.content || "").slice(0, 9000);
-
   const request = {
     messages: [
       {
         role: "system",
         content: [
           "אתה עורך בכיר באתר חדשות טכנולוגיה ועסקים בעברית.",
-          "קיבלת כתבה שכבר פורסמה ורשימה של ליקויים שנמצאו בה. תקן אך ורק אותם.",
+          "קיבלת כתבה שכבר פורסמה ורשימה של ליקויים. החזר רק את החלקים שחסרים.",
+          "אל תחזיר את גוף הכתבה. המערכת משאירה את ה-HTML הקיים ומוסיפה רק את מה שביקשת.",
           "",
           "כללי ברזל:",
           "- אל תמציא עובדות. כל מספר, שם, תאריך וסכום חייב להופיע כבר בכתבה.",
           "- אל תשנה את המשמעות, את הזווית ואת המסקנות.",
-          "- אם ליקוי לא מופיע ברשימה, השאר אותו כמו שהוא.",
-          "- אל תוסיף קישורים. המערכת מוסיפה אותם בעצמה.",
-          "- החזר את גוף הכתבה המלא ב-Markdown, לא רק את מה שהשתנה.",
+          "- אל תוסיף קישורים.",
+          "- שדה שלא התבקש - אל תחזיר אותו.",
         ].join("\n"),
       },
       {
@@ -153,30 +262,64 @@ async function rewrite(article: Article, broken: Check[]): Promise<{ title: stri
           `\n=== הכתבה כפי שהיא ===\n${sourceMaterial}`,
       },
     ],
-    tools: [REWRITE_TOOL],
-    tool_choice: { type: "function", function: { name: "rewrite_article" } },
-    max_tokens: 6000,
+    tools: [repairTool(broken)],
+    tool_choice: { type: "function", function: { name: "repair_article" } },
+    max_tokens: 2500,
   };
 
   let args: any;
   try {
     args = toolArgs(await callClaude(request));
   } catch (e) {
-    console.error("rewrite: Claude failed, falling back", (e as Error).message);
+    console.error("repair: Claude failed, falling back", (e as Error).message);
     args = toolArgs(await callModelWithFallback(request));
   }
-  return {
-    title: String(args?.title ?? "").trim(),
-    excerpt: String(args?.excerpt ?? "").trim(),
-    body: String(args?.body ?? "").trim(),
-  };
+  return args ?? {};
 }
 
-/** Wraps the "why it matters" heading and everything after it, as the writer does. */
-function wrapWhyItMatters(html: string): string {
-  const m = html.match(/<h2[^>]*>\s*למה זה חשוב/);
-  if (!m || m.index === undefined) return html;
-  return html.slice(0, m.index) + `<div class="why-it-matters">` + html.slice(m.index) + `</div>`;
+/**
+ * The editor's ledger: one row per field, old_value is the before, and the
+ * note carries the after the way a small edit is written (`-> "new"`).
+ * There is no new_value column.
+ */
+async function logEdits(
+  supabase: any,
+  article: Article,
+  patch: Record<string, unknown>,
+  contentReasons: string[],
+) {
+  const runAt = new Date().toISOString();
+  const arrow = (after: string, why: string) => `-> "${after.replace(/"/g, "'")}" (article-quality: ${why})`;
+  const rows: { field: string; old_value: string; note: string }[] = [];
+  if (typeof patch.title === "string" && patch.title !== (article.title || "")) {
+    rows.push({ field: "title", old_value: article.title || "", note: arrow(patch.title, "title_length") });
+  }
+  if (typeof patch.excerpt === "string" && patch.excerpt !== (article.excerpt || "")) {
+    rows.push({ field: "excerpt", old_value: article.excerpt || "", note: arrow(patch.excerpt, "excerpt_length") });
+  }
+  if (typeof patch.content === "string" && patch.content !== (article.content || "")) {
+    const why = contentReasons.length ? contentReasons.join(", ") : "content";
+    rows.push({
+      field: "content",
+      old_value: article.content || "",
+      note: `article-quality (${why}): -> ${patch.content}`,
+    });
+  }
+  if (typeof patch.slug === "string" && patch.slug !== (article.slug || "")) {
+    rows.push({ field: "slug", old_value: article.slug || "", note: arrow(patch.slug, "slug") });
+  }
+  if (patch.review_score != null && patch.review_score !== article.review_score) {
+    rows.push({
+      field: "review_score",
+      old_value: article.review_score == null ? "" : String(article.review_score),
+      note: arrow(String(patch.review_score), "editor_review"),
+    });
+  }
+  if (rows.length === 0) return;
+  const { error } = await supabase.from("articles_edit_log").insert(
+    rows.map((row) => ({ ...row, id: article.id, run_at: runAt })),
+  );
+  if (error) console.error("articles_edit_log insert failed", error.message);
 }
 
 /** The sub-editor score, for articles that never got one. */
@@ -239,39 +382,69 @@ async function fixOne(supabase: any, article: Article): Promise<Record<string, u
   const patch: Record<string, unknown> = {};
   const fixed: string[] = [];
   const skipped: string[] = [];
+  const contentReasons: string[] = [];
   let content = article.content || "";
   let title = article.title || "";
 
-  // ---- the writing, in one model call ----
+  // ---- the writing, one piece at a time, into the HTML that is already there ----
   const rewritable = broken.filter((c) => c.needsRewrite);
   if (rewritable.length > 0) {
     try {
-      const result = await rewrite(article, rewritable);
-      if (result.body) {
-        const html = wrapWhyItMatters(mdToArticleHtml(result.body));
-        // A rewrite that came back shorter than what it was asked to expand is
-        // a worse article; the original stands.
-        const grew = htmlToText(html).split(/\s+/).filter(Boolean).length;
-        const had = htmlToText(content).split(/\s+/).filter(Boolean).length;
-        const wantedLonger = rewritable.some((c) => c.id === "body_length");
-        if (!wantedLonger || grew >= had) {
-          content = html;
-          patch.content = html;
-        } else {
-          skipped.push("body_length");
-        }
+      const result = await repair(article, rewritable);
+      const wanted = new Set(rewritable.map((c) => c.id));
+
+      if (wanted.has("title_length")) {
+        const next = String(result.title ?? "").trim();
+        if (next.length >= TITLE_MIN && next.length <= TITLE_MAX && next !== title) {
+          title = next;
+          patch.title = next;
+          fixed.push("title_length");
+        } else skipped.push("title_length");
       }
-      if (result.title && result.title.length >= TITLE_MIN && result.title.length <= TITLE_MAX) {
-        title = result.title;
-        patch.title = result.title;
+      if (wanted.has("excerpt_length")) {
+        const next = String(result.excerpt ?? "").trim();
+        if (next.length >= EXCERPT_MIN && next.length <= EXCERPT_MAX && next !== (article.excerpt || "").trim()) {
+          patch.excerpt = next;
+          fixed.push("excerpt_length");
+        } else skipped.push("excerpt_length");
       }
-      if (result.excerpt && result.excerpt.length >= EXCERPT_MIN && result.excerpt.length <= EXCERPT_MAX) {
-        patch.excerpt = result.excerpt;
+      if (wanted.has("subheads")) {
+        const next = insertSubheads(content, Array.isArray(result.subheads) ? result.subheads : []);
+        if (subheadCount(next) > subheadCount(content)) {
+          content = next;
+          patch.content = content;
+          contentReasons.push("subheads");
+          if (subheadCount(content) >= MIN_SUBHEADS) fixed.push("subheads");
+          else skipped.push("subheads");
+        } else skipped.push("subheads");
       }
-      for (const c of rewritable) if (!skipped.includes(c.id)) fixed.push(c.id);
+      if (wanted.has("why_it_matters") && !hasWhyItMatters(content)) {
+        const block = whyBlock(String(result.why_it_matters ?? ""));
+        if (block) {
+          content = insertBeforeTail(content, block);
+          patch.content = content;
+          contentReasons.push("why_it_matters");
+          fixed.push("why_it_matters");
+        } else skipped.push("why_it_matters");
+      } else if (wanted.has("why_it_matters")) {
+        fixed.push("why_it_matters");
+      }
+      if (wanted.has("body_length")) {
+        const block = paragraphBlock(asList(result.extra_paragraphs));
+        const next = block ? insertBeforeTail(content, block) : content;
+        if (block && wordCount(next) > wordCount(content)) {
+          content = next;
+          patch.content = content;
+          contentReasons.push("body_length");
+          if (wordCount(content) >= BODY_MIN_WORDS) fixed.push("body_length");
+          else skipped.push("body_length");
+        } else skipped.push("body_length");
+      }
     } catch (e) {
-      console.error("rewrite failed", article.id, (e as Error).message);
-      skipped.push(...rewritable.map((c) => c.id));
+      console.error("repair failed", article.id, (e as Error).message);
+      for (const c of rewritable) {
+        if (!fixed.includes(c.id) && !skipped.includes(c.id)) skipped.push(c.id);
+      }
     }
   }
 
@@ -285,6 +458,7 @@ async function fixOne(supabase: any, article: Article): Promise<Record<string, u
     if (block) {
       content = content + block;
       patch.content = content;
+      contentReasons.push("internal_links");
       fixed.push("internal_links");
     } else {
       skipped.push("internal_links");
@@ -340,6 +514,7 @@ async function fixOne(supabase: any, article: Article): Promise<Record<string, u
   if (Object.keys(patch).length > 0) {
     const { error } = await supabase.from("articles").update(patch).eq("id", article.id);
     if (error) throw new Error(`עדכון הכתבה נכשל: ${error.message}`);
+    await logEdits(supabase, article, patch, contentReasons);
   }
 
   // Re-read: the image fixer wrote straight to the row, so the in-memory copy
