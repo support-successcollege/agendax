@@ -6,6 +6,9 @@
 // pipeline can produce it with no browser in sight.
 import satori from "npm:satori@0.18.3";
 import { initWasm, Resvg } from "npm:@resvg/resvg-wasm@2.6.2";
+import decodeWebp from "npm:@jsquash/webp@1.5.0/decode.js";
+import jpeg from "npm:jpeg-js@0.4.4";
+import { socialPhotoUrl } from "./socialPhoto.ts";
 
 const W = 1080;
 const H = 1350;
@@ -60,16 +63,16 @@ const ensureFonts = () =>
 /** What satori's image decoder actually understands. */
 const SATORI_SAFE = new Set(["image/png", "image/jpeg", "image/jpg", "image/gif", "image/svg+xml"]);
 
-/**
- * Storage's transform endpoint re-encodes on the way out, so the same object
- * comes back as JPEG. Only objects in our own bucket can take this route.
- */
-function transcodeUrl(url: string): string | null {
-  const marker = "/storage/v1/object/public/";
-  const at = url.indexOf(marker);
-  if (at < 0) return null;
-  const base = url.slice(0, at) + "/storage/v1/render/image/public/" + url.slice(at + marker.length);
-  return `${base}${base.includes("?") ? "&" : "?"}width=1200&quality=82&resize=contain`;
+/** A passthrough bigger than this is a PNG the transform did not recompress. */
+const MAX_PASSTHROUGH_BYTES = 400_000;
+
+async function webpToJpeg(bytes: Uint8Array): Promise<Uint8Array> {
+  const image = await decodeWebp(new Uint8Array(bytes).buffer);
+  const encoded = jpeg.encode(
+    { data: new Uint8Array(image.data), width: image.width, height: image.height },
+    72,
+  );
+  return encoded.data;
 }
 
 function toBase64(bytes: Uint8Array): string {
@@ -91,39 +94,31 @@ async function fetchImage(url: string): Promise<{ mime: string; bytes: Uint8Arra
 }
 
 async function toDataUrl(url: string): Promise<string> {
-  // Own-bucket images always take the transform endpoint — not only the ones
-  // in a format satori cannot read. The transform caps the pixel size on the
-  // way out, and a full-resolution source photo (a 900 KB JPEG is routine in
-  // the ingest bucket) exhausts the render worker's memory long before satori
-  // sees the bytes. That surfaces as a bare 546 WORKER_RESOURCE_LIMIT with no
-  // error of its own, which is what made it hard to place.
-  const transformed = transcodeUrl(url);
-
-  let mime: string;
-  let bytes: Uint8Array;
+  // Own-bucket photos are ~2MB PNGs. Asking the transform for a JPEG does
+  // nothing: quality is ignored and the PNG comes back at full size. Decoding
+  // that inside satori, then rasterising it, is the 546 CPU Time exceeded.
+  // WebP at 1024px is about 100KB; satori cannot read WebP, so it is turned
+  // into a JPEG first. The original PNG is never the fallback.
+  const transformed = socialPhotoUrl(url);
   if (transformed) {
-    try {
-      ({ mime, bytes } = await fetchImage(transformed));
-    } catch {
-      // Transform unavailable for this object: the original is still better
-      // than no image at all.
-      ({ mime, bytes } = await fetchImage(url));
+    const fetched = await fetchImage(transformed);
+    if (fetched.mime === "image/webp") {
+      const jpegBytes = await webpToJpeg(fetched.bytes);
+      return `data:image/jpeg;base64,${toBase64(jpegBytes)}`;
     }
-  } else {
-    ({ mime, bytes } = await fetchImage(url));
-  }
-
-  // AVIF and WebP reach satori as undecodable bytes and fail deep inside it,
-  // with an error that says nothing about the image. The transform re-encodes
-  // to JPEG, so this only bites on images that could not be routed through it.
-  if (!SATORI_SAFE.has(mime)) {
+    if (SATORI_SAFE.has(fetched.mime) && fetched.bytes.byteLength <= MAX_PASSTHROUGH_BYTES) {
+      return `data:${fetched.mime};base64,${toBase64(fetched.bytes)}`;
+    }
     throw new Error(
-      transformed
-        ? `המרת התמונה מ-${mime} נכשלה`
-        : `תמונת המקור בפורמט ${mime} שאי אפשר לרנדר`,
+      fetched.mime === "image/png"
+        ? "תמונת המקור נשארה PNG גדול אחרי ההמרה"
+        : `המרת התמונה מ-${fetched.mime} נכשלה`,
     );
   }
 
+  const { mime, bytes } = await fetchImage(url);
+  if (!SATORI_SAFE.has(mime)) throw new Error(`תמונת המקור בפורמט ${mime} שאי אפשר לרנדר`);
+  if (bytes.byteLength > MAX_PASSTHROUGH_BYTES) throw new Error("התמונה גדולה מדי לרינדור");
   return `data:${mime};base64,${toBase64(bytes)}`;
 }
 
