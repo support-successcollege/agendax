@@ -12,7 +12,8 @@
 //   { auto: true }                       — the cron sweep (every 5 minutes):
 //     1. fill: when social_settings.auto_fill is on, the free publishing
 //        slots of today and tomorrow (publish_hours, capped by posts_per_day)
-//        get the freshest published articles that were never posted/queued;
+//        get articles that will still be fresh at that slot and were never
+//        posted or queued;
 //     2. run: every queued item whose time has come is published.
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.89.0";
@@ -37,6 +38,7 @@ import {
   withLinkInCommentFooter,
   type ArticleForPost,
 } from "../_shared/social.ts";
+import { storyAgeHoursAt, freshForSocialSlot } from "../_shared/storyAge.ts";
 
 const TZ = "Asia/Jerusalem";
 /** Fallback when ingest_config cannot be read; the same number the site uses. */
@@ -53,12 +55,9 @@ async function maxStoryAgeHours(supabase: any): Promise<number> {
   return Number.isFinite(hours) && hours > 0 ? hours : DEFAULT_MAX_STORY_AGE_HOURS;
 }
 
-/** Null source date means a hand-written piece: it is judged by publication. */
-const storyAgeHours = (article: { source_published_at?: string | null; published_at?: string | null }): number => {
-  const when = article.source_published_at || article.published_at;
-  if (!when) return 0;
-  return (Date.now() - Date.parse(when)) / 3_600_000;
-};
+/** Age at this moment. Same date fields the queue used when it picked the article. */
+const storyAgeHours = (article: { source_published_at?: string | null; published_at?: string | null }): number =>
+  storyAgeHoursAt(article, Date.now());
 /**
  * The address a private message can carry: ASCII and short, because Meta stops
  * recognising a link at the first non-Latin character and every article's slug
@@ -102,8 +101,9 @@ async function renderedImageUrl(supabase: any, article: ArticleRow, variant: "po
 
   const secret = Deno.env.get("INGEST_CRON_SECRET");
   if (!secret) return null;
-  // Two attempts: a render worker that just finished a heavy job can answer
-  // 546 once before the runtime recycles it.
+  // One retry for a transport failure. A 546 is this render running out of CPU;
+  // starting it again does the same work and was piling failed renders on top
+  // of the prerender cron.
   let lastError = "";
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
@@ -115,10 +115,11 @@ async function renderedImageUrl(supabase: any, article: ArticleRow, variant: "po
       const data = await resp.json().catch(() => ({}));
       if (resp.ok && data?.url) return String(data.url);
       lastError = data?.error || `HTTP ${resp.status}`;
+      if (resp.status === 546) break;
     } catch (e) {
       lastError = (e as Error).message;
     }
-    await new Promise((r) => setTimeout(r, 2500));
+    if (attempt === 0) await new Promise((r) => setTimeout(r, 2500));
   }
   console.error(`${variant} image render failed:`, lastError);
   return null;
@@ -449,10 +450,12 @@ async function loadSettings(supabase: any): Promise<Settings> {
 }
 
 /**
- * Fill the free slots of today and tomorrow with fresh articles. A slot is
- * "free" when the day has fewer non-cancelled posts than posts_per_day and no
- * item sits within 20 minutes of the slot. Candidates: published in the last
- * 3 days, not marketing, never queued (except cancelled) and never posted.
+ * Fill the free slots of today and tomorrow with articles that will still be
+ * inside max_story_age_hours when the slot fires. A slot is "free" when the
+ * day has fewer non-cancelled posts than posts_per_day and no item sits within
+ * 20 minutes of the slot. Candidates: not marketing, never queued (except
+ * cancelled) and never posted, and young enough right now to be worth a look.
+ * A slot with no such article is left empty for a later sweep.
  */
 async function fillQueue(supabase: any, settings: Settings, autoAccounts: Account[]): Promise<any[]> {
   if (!settings.auto_fill || autoAccounts.length === 0 || settings.posts_per_day <= 0) return [];
@@ -513,9 +516,14 @@ async function fillQueue(supabase: any, settings: Settings, autoAccounts: Accoun
 
   const platforms = autoAccounts.map((a) => a.platform);
   const inserted: any[] = [];
-  for (let i = 0; i < freeSlots.length && i < candidates.length; i++) {
-    const article = candidates[i];
-    const at = freeSlots[i];
+  const used = new Set<string>();
+  for (const at of freeSlots) {
+    // Freshest (breaking first) article that is still news at this slot, not
+    // merely at the moment we fill. Tomorrow's slot used to take an article
+    // that was 20 hours old today and 50 hours old when the story fired.
+    const article = candidates.find((a) => !used.has(a.id) && freshForSocialSlot(a, at.getTime(), maxAge));
+    if (!article) break;
+    used.add(article.id);
     const rows: any[] = [{ article_id: article.id, platforms, kind: "post", scheduled_at: at.toISOString(), source: "auto" }];
     if (settings.auto_stories && platforms.some((p) => p === "facebook" || p === "instagram")) {
       rows.push({

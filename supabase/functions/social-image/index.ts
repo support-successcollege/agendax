@@ -3,6 +3,8 @@
 // article and caches it in storage. Lives in its own function so every render
 // gets a fresh worker: satori + resvg on a 1080×1920 canvas is heavy enough
 // that two renders inside the publisher blew the worker's resource limit.
+// The photo is downcoded to a small JPEG in postImage before satori sees it.
+// A full-size PNG from the ingest bucket exceeds this worker's CPU limit.
 //
 // Body: { articleId, variant: "post" | "story" }  →  { url }
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.89.0";
