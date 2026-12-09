@@ -20,6 +20,7 @@ import ArticleShare from "@/components/ArticleShare";
 import ArticleReader from "@/components/ArticleReader";
 import Byline from "@/components/article/Byline";
 import InlineSubscribe from "@/components/news/InlineSubscribe";
+import NewsletterSignup from "@/components/news/NewsletterSignup";
 import { splitAtParagraph } from "@/lib/splitHtml";
 import ReadingProgress from "@/components/ReadingProgress";
 import { ArticleSkeleton } from "@/components/PageSkeleton";
@@ -257,9 +258,9 @@ const Article = () => {
               </div>
             )}
 
-            {/* The follow ask, right where the story ends: before banners,
+            {/* The email ask, right where the story ends: before banners,
                 share and comments, which most readers never reach. */}
-            <InlineSubscribe category={article.category} placement="end" />
+            <NewsletterSignup variant="compact" placement="article" interest={article.category} />
 
             {/* Article Banners */}
             {articleBanners.length > 0 && (

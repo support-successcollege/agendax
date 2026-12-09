@@ -17,6 +17,7 @@ import { useCategories } from "@/hooks/useCategories";
 import { homeFeedQueryOptions, homeSectionSlugs } from "@/lib/articleQueries";
 import { useSidebarWidgets } from "@/hooks/useSidebarWidgets";
 import { HomeSkeleton } from "@/components/PageSkeleton";
+import NewsletterSignup from "@/components/news/NewsletterSignup";
 
 /**
  * The front page, set like a newspaper's: the lead and its four companions
@@ -93,7 +94,7 @@ const Index = () => {
 
           {/* ---------------- rail ---------------- */}
           <div className="min-w-0 space-y-8 lg:border-r lg:border-border lg:pr-8">
-            <Sidebar articles={publishedArticles} rotatingWidgets={sidebarWidgets} />
+            <Sidebar articles={publishedArticles} rotatingWidgets={sidebarWidgets} showNewsletter={false} />
             <FundingDeals />
             <IndustryEvents />
           </div>
@@ -102,6 +103,10 @@ const Index = () => {
         {/* The section fronts run the full width: the rail has ended by here,
             and two category blocks side by side use the space a narrow column
             would have wasted. */}
+        <div className="mt-10">
+          <NewsletterSignup variant="band" placement="home" />
+        </div>
+
         <div className="mt-10 border-t border-border pt-8">
           <CategoryStrips articles={publishedArticles} categories={categories} />
         </div>
