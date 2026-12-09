@@ -65,8 +65,24 @@ const storyAgeHours = (article: { source_published_at?: string | null; published
  * is its Hebrew headline. /a/<code> is rewritten to the `go` function, which
  * sends the reader on to the real article.
  */
-const shortLink = (articleId: string, source: string) =>
-  `${SITE_URL}/a/${articleId.slice(0, 8)}?s=${source}`;
+const shortLink = (articleId: string, source: string, content?: string) => {
+  const params = new URLSearchParams({ s: source });
+  // Post id, known once the network has accepted the post. `go` forwards
+  // utm_content and adds short_id, so a private-message click is per post.
+  if (content) params.set("utm_content", content.slice(0, 200));
+  return `${SITE_URL}/a/${articleId.slice(0, 8)}?${params.toString()}`;
+};
+
+/** utm_* the page-view tracker reads. Campaign separates a feed post from a comment link. */
+function withCampaignUtm(bare: string, source: string, campaign: string, content?: string): string {
+  const params = new URLSearchParams({
+    utm_source: source,
+    utm_medium: "social",
+    utm_campaign: campaign,
+  });
+  if (content) params.set("utm_content", content.slice(0, 200));
+  return `${bare}?${params.toString()}`;
+}
 
 const ARTICLE_COLS =
   "id, slug, title, excerpt, category, category_slug, content, image_url, published_at, source_published_at";
@@ -160,7 +176,7 @@ async function publishStory(
           platform: storyPlatform as "facebook_story" | "instagram_story",
           postExternalId: externalId,
           keywords: dmPlan.keywords,
-          link: shortLink(article.id, account.platform === "instagram" ? "ig-story" : "fb-story"),
+          link: shortLink(article.id, account.platform === "instagram" ? "ig-story" : "fb-story", externalId),
           settings: dmSettings,
         });
       } catch (e) {
@@ -238,16 +254,20 @@ async function publishOne(
   supabase: any,
   article: ArticleRow,
   account: Account,
+  contentId?: string,
 ): Promise<PublishOutcome> {
   // Facebook renders and linkifies the raw Hebrew URL correctly, so it gets
   // the readable form. LinkedIn's and X's URL detectors stop at the first
   // non-Latin character — a raw Hebrew slug got cut to /article/ and the
   // lnkd.in short link led nowhere — so they get the percent-encoded form,
   // which readers never see anyway (both display a lnkd.in / t.co link).
+  // The query string is how a click is tied to this channel (and, when the
+  // queue item id is known, to this post). The article canonical stays clean.
   const slug = article.slug || article.id;
-  const url = account.platform === "facebook" || account.platform === "instagram"
+  const bare = account.platform === "facebook" || account.platform === "instagram"
     ? `${SITE_URL}/article/${slug}`
     : `${SITE_URL}/article/${encodeURIComponent(slug)}`;
+  const url = withCampaignUtm(bare, account.platform, "post", contentId);
   const forPost: ArticleForPost = {
     title: article.title,
     excerpt: article.excerpt,
@@ -305,11 +325,9 @@ async function publishOne(
       }
       case "linkedin": {
         const image = await brandedImageUrl(supabase, article);
-        // The comment link is tagged so the visit can be told apart from a
-        // link-card click of the old kind in any tool that keeps the query
-        // string (page_views stores the pathname only; its measure is the
-        // referrer).
-        const link = linkInComment ? `${url}?utm_source=linkedin&utm_medium=social` : url;
+        // Comment clicks and feed-card clicks both carry utm_*, and campaign
+        // tells them apart. The body URL is already tagged as campaign=post.
+        const link = linkInComment ? withCampaignUtm(bare, "linkedin", "comment", contentId) : url;
         ({ externalId, warning } = await publishLinkedIn(account.credentials, { text, link, imageUrl: image, linkInComment }));
         break;
       }
@@ -324,7 +342,7 @@ async function publishOne(
           platform: account.platform as "facebook" | "instagram",
           postExternalId: externalId,
           keywords: dmPlan.keywords,
-          link: shortLink(article.id, account.platform === "instagram" ? "ig" : "fb"),
+          link: shortLink(article.id, account.platform === "instagram" ? "ig" : "fb", externalId),
           settings: dmSettings,
         });
       } catch (e) {
@@ -372,10 +390,15 @@ async function publishTo(
   article: ArticleRow,
   targets: Account[],
   kind: "post" | "story",
+  contentId?: string,
 ): Promise<PublishOutcome[]> {
   const results: PublishOutcome[] = [];
   for (const account of targets) {
-    results.push(kind === "story" ? await publishStory(supabase, article, account) : await publishOne(supabase, article, account));
+    results.push(
+      kind === "story"
+        ? await publishStory(supabase, article, account)
+        : await publishOne(supabase, article, account, contentId),
+    );
   }
   return results;
 }
@@ -521,6 +544,7 @@ async function publishCarousel(
   article: ArticleRow,
   carouselId: string,
   targets: Account[],
+  contentId?: string,
 ): Promise<{ platform: string; ok: boolean; error?: string }[]> {
   const { data: carousel } = await supabase
     .from("social_carousels")
@@ -554,7 +578,12 @@ async function publishCarousel(
       results.push({ platform: ledger, ok: false, error: notReady });
       continue;
     }
-    const link = `${SITE_URL}/article/${encodeURIComponent(article.slug || article.id)}`;
+    const link = withCampaignUtm(
+      `${SITE_URL}/article/${encodeURIComponent(article.slug || article.id)}`,
+      account.platform,
+      "carousel",
+      contentId,
+    );
     try {
       const { externalId } = account.platform === "instagram"
         // Instagram captions cannot carry a working link; the last slide says where to go.
@@ -571,7 +600,7 @@ async function publishCarousel(
             platform: account.platform,
             postExternalId: externalId,
             keywords: dmPlan.keywords,
-            link: shortLink(article.id, account.platform === "instagram" ? "ig" : "fb"),
+            link: shortLink(article.id, account.platform === "instagram" ? "ig" : "fb", externalId),
             settings: dmSettings,
           });
         } catch (e) {
@@ -667,9 +696,15 @@ async function runQueueItem(supabase: any, item: QueueRow, accounts: Account[]):
 
   const results = item.kind === "carousel"
     ? item.carousel_id
-      ? await publishCarousel(supabase, article as ArticleRow, item.carousel_id, targets)
+      ? await publishCarousel(supabase, article as ArticleRow, item.carousel_id, targets, item.id)
       : [{ platform: "carousel", ok: false, error: "לפריט אין קרוסלה משויכת" }]
-    : await publishTo(supabase, article as ArticleRow, targets, item.kind);
+    : await publishTo(
+        supabase,
+        article as ArticleRow,
+        targets,
+        item.kind === "story" ? "story" : "post",
+        item.id,
+      );
   const ok = results.some((r) => r.ok);
   const failed = results.filter((r) => !r.ok);
   await finish({

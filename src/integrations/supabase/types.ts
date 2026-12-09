@@ -6221,7 +6221,12 @@ export type Database = {
           ip_hash: string | null
           path: string | null
           referrer: string | null
+          short_id: string | null
           user_agent: string | null
+          utm_campaign: string | null
+          utm_content: string | null
+          utm_medium: string | null
+          utm_source: string | null
           viewed_at: string
           visitor_id: string | null
         }
@@ -6231,7 +6236,12 @@ export type Database = {
           ip_hash?: string | null
           path?: string | null
           referrer?: string | null
+          short_id?: string | null
           user_agent?: string | null
+          utm_campaign?: string | null
+          utm_content?: string | null
+          utm_medium?: string | null
+          utm_source?: string | null
           viewed_at?: string
           visitor_id?: string | null
         }
@@ -6241,7 +6251,12 @@ export type Database = {
           ip_hash?: string | null
           path?: string | null
           referrer?: string | null
+          short_id?: string | null
           user_agent?: string | null
+          utm_campaign?: string | null
+          utm_content?: string | null
+          utm_medium?: string | null
+          utm_source?: string | null
           viewed_at?: string
           visitor_id?: string | null
         }

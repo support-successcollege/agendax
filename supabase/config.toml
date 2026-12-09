@@ -112,3 +112,10 @@ verify_jwt = false
 # (migration 050) carries the shared secret. Cron-or-admin authorized.
 [functions.send-newsletter]
 verify_jwt = false
+
+# Public short links. Vercel rewrites agendax.co.il/a/<code> here with no
+# user session. Deploying this function flips verify_jwt back to true unless
+# it is forced off (`supabase functions deploy go --no-verify-jwt`), and a
+# 401 here means every private-message link dies.
+[functions.go]
+verify_jwt = false
