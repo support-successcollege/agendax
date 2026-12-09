@@ -14,6 +14,7 @@ import { Route as AboutRouteImport } from './routes/about'
 import { Route as AccessibilityRouteImport } from './routes/accessibility'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as JoinRouteImport } from './routes/join'
+import { Route as NewsletterRouteImport } from './routes/newsletter'
 import { Route as NewsroomRouteImport } from './routes/newsroom'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as QuickRouteImport } from './routes/quick'
@@ -56,6 +57,11 @@ const AuthRoute = AuthRouteImport.update({
 const JoinRoute = JoinRouteImport.update({
   id: '/join',
   path: '/join',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NewsletterRoute = NewsletterRouteImport.update({
+  id: '/newsletter',
+  path: '/newsletter',
   getParentRoute: () => rootRouteImport,
 } as any)
 const NewsroomRoute = NewsroomRouteImport.update({
@@ -155,6 +161,7 @@ export interface FileRoutesByFullPath {
   '/accessibility': typeof AccessibilityRoute
   '/auth': typeof AuthRoute
   '/join': typeof JoinRoute
+  '/newsletter': typeof NewsletterRoute
   '/newsroom': typeof NewsroomRoute
   '/privacy': typeof PrivacyRoute
   '/quick': typeof QuickRoute
@@ -180,6 +187,7 @@ export interface FileRoutesByTo {
   '/accessibility': typeof AccessibilityRoute
   '/auth': typeof AuthRoute
   '/join': typeof JoinRoute
+  '/newsletter': typeof NewsletterRoute
   '/newsroom': typeof NewsroomRoute
   '/privacy': typeof PrivacyRoute
   '/quick': typeof QuickRoute
@@ -206,6 +214,7 @@ export interface FileRoutesById {
   '/accessibility': typeof AccessibilityRoute
   '/auth': typeof AuthRoute
   '/join': typeof JoinRoute
+  '/newsletter': typeof NewsletterRoute
   '/newsroom': typeof NewsroomRoute
   '/privacy': typeof PrivacyRoute
   '/quick': typeof QuickRoute
@@ -233,6 +242,7 @@ export interface FileRouteTypes {
     | '/accessibility'
     | '/auth'
     | '/join'
+    | '/newsletter'
     | '/newsroom'
     | '/privacy'
     | '/quick'
@@ -258,6 +268,7 @@ export interface FileRouteTypes {
     | '/accessibility'
     | '/auth'
     | '/join'
+    | '/newsletter'
     | '/newsroom'
     | '/privacy'
     | '/quick'
@@ -283,6 +294,7 @@ export interface FileRouteTypes {
     | '/accessibility'
     | '/auth'
     | '/join'
+    | '/newsletter'
     | '/newsroom'
     | '/privacy'
     | '/quick'
@@ -309,6 +321,7 @@ export interface RootRouteChildren {
   AccessibilityRoute: typeof AccessibilityRoute
   AuthRoute: typeof AuthRoute
   JoinRoute: typeof JoinRoute
+  NewsletterRoute: typeof NewsletterRoute
   NewsroomRoute: typeof NewsroomRoute
   PrivacyRoute: typeof PrivacyRoute
   QuickRoute: typeof QuickRoute
@@ -364,6 +377,13 @@ declare module '@tanstack/react-router' {
       path: '/join'
       fullPath: '/join'
       preLoaderRoute: typeof JoinRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/newsletter': {
+      id: '/newsletter'
+      path: '/newsletter'
+      fullPath: '/newsletter'
+      preLoaderRoute: typeof NewsletterRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/newsroom': {
@@ -501,6 +521,7 @@ const rootRouteChildren: RootRouteChildren = {
   AccessibilityRoute: AccessibilityRoute,
   AuthRoute: AuthRoute,
   JoinRoute: JoinRoute,
+  NewsletterRoute: NewsletterRoute,
   NewsroomRoute: NewsroomRoute,
   PrivacyRoute: PrivacyRoute,
   QuickRoute: QuickRoute,

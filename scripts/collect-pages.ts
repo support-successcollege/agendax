@@ -24,6 +24,9 @@ const STATIC_PAGES: PageEntry[] = [
   { path: "/about", sitemap: { priority: 0.5, changefreq: "monthly" } },
   // The page every channel and post points at, so it ranks for the brand too.
   { path: "/join", sitemap: { priority: 0.8, changefreq: "monthly" } },
+  // The email digest. Was a 404 because no route existed; posts and the
+  // footer now point here, so it has to be a real prerendered page.
+  { path: "/newsletter", sitemap: { priority: 0.8, changefreq: "monthly" } },
   // Who writes the site: the newsroom and its writers.
   { path: "/newsroom", sitemap: { priority: 0.6, changefreq: "monthly" } },
   { path: "/jobs", sitemap: { priority: 0.7, changefreq: "daily" } },
