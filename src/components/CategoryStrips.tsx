@@ -37,7 +37,7 @@ const CategoryStrips = ({ articles, categories }: CategoryStripsProps) => {
               href={`/category/${category.slug}`}
               color={categoryColor(category.slug)}
             />
-            <div className="grid gap-x-6 gap-y-4 md:grid-cols-[1.15fr_1fr]">
+            <div className="grid gap-x-6 gap-y-4 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
               <StoryCard article={lead} variant="card" />
               {rest.length > 0 && (
                 <div className="divide-y divide-border border-t border-border md:border-t-0">

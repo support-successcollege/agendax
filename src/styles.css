@@ -433,6 +433,14 @@
     overscroll-behavior-y: none;
   }
 
+  /* No sideways page scroll at any width. clip (not hidden) so the sticky
+     header keeps working — hidden would turn html/body into a scroll
+     container and break position: sticky. */
+  html,
+  body {
+    overflow-x: clip;
+  }
+
   body {
     /* A radial lift from the centre keeps a full-height dark page from reading
        as a flat void — the surface has a light source. */

@@ -43,7 +43,7 @@ const StoryCard = ({ article, variant = "card", priority = false, className = ""
   if (variant === "lead") {
     return (
       <article className={className}>
-        <Link to={href} className="group grid gap-4 md:grid-cols-[1fr_1.1fr] md:gap-6 items-start">
+        <Link to={href} className="group grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] md:gap-6 items-start">
           <div className="order-2 md:order-1">
             <CategoryTag article={article} className="mb-2" />
             <h2 className="text-2xl md:text-[34px] font-black leading-[1.12] text-foreground group-hover:text-primary transition-colors text-balance">
