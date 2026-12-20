@@ -28,6 +28,33 @@ const Toolbox = () => {
       <main id="main-content" className="container py-8 min-h-screen" dir="rtl">
         <h1 className="text-3xl font-bold mb-8 text-foreground">🧰 ארגז הכלים</h1>
 
+        <section className="mb-10" aria-label="מדריכים">
+          <h2 className="text-2xl font-bold mb-4 text-foreground">מדריכים מעשיים</h2>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {[
+              { href: "/guides/muse-beginner-guide.html", tag: "בינה מלאכותית", title: "איך להתחיל לעבוד עם Muse", desc: "מדריך מתחילים עם צעדים ראשונים ופרומפטים מוכנים להעתקה." },
+              { href: "/guides/choose-ai-assistant-guide.html", tag: "בינה מלאכותית", title: "איך לבחור עוזר AI", desc: "השוואת המודלים החדשים של OpenAI, גוגל ומטא." },
+              { href: "/guides/fraud-checklist-guide.html", tag: "סייבר והונאות", title: "צ׳ק ליסט הונאות התחזות", desc: "הודעה מהמשטרה או מרשות המסים? עצרו, בדקו, ואל תלחצו." },
+            ].map((guide) => (
+              <a
+                key={guide.href}
+                href={guide.href}
+                className="rounded-xl border bg-card text-card-foreground shadow-xs hover:shadow-lg transition-all duration-300 hover:scale-[1.02] text-right p-6 flex flex-col justify-between min-h-[160px]"
+              >
+                <div>
+                  <span className="text-sm font-bold text-primary">{guide.tag}</span>
+                  <h3 className="text-lg font-bold text-foreground mt-1 mb-1">{guide.title}</h3>
+                  <p className="text-sm text-muted-foreground">{guide.desc}</p>
+                </div>
+                <span className="text-sm font-medium text-primary mt-3">למדריך ←</span>
+              </a>
+            ))}
+          </div>
+          <a href="/guides/" className="inline-block mt-4 text-sm font-bold text-primary">
+            כל המדריכים בארגז הכלים ←
+          </a>
+        </section>
+
         {isLoading ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {[...Array(6)].map((_, i) => (
