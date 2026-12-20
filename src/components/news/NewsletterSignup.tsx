@@ -240,8 +240,10 @@ function Honeypot({ id }: { id: string }) {
   return (
     <div
       aria-hidden="true"
-      className="absolute h-px w-px overflow-hidden"
-      style={{ left: "-10000px" }}
+      // Visually hidden in place. The old left:-10000px offset created a
+      // 10,000px-wide scrollable area of empty navy beside every page that
+      // renders the signup — the sideways scroll readers kept hitting.
+      className="pointer-events-none absolute h-px w-px overflow-hidden opacity-0 [clip:rect(0,0,0,0)]"
     >
       <label htmlFor={id}>אתר</label>
       <input
