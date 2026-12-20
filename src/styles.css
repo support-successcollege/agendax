@@ -965,3 +965,46 @@
   cursor: default;
   user-select: none;
 }
+
+/* ---- Mobile display fixes ---------------------------------------------
+   Phones are the main reading surface, so the small-screen rules live in
+   one place: no sideways page scroll, readable metadata, comfortable
+   touch targets and media that can never push past the viewport. */
+@media (max-width: 767px) {
+  html,
+  body {
+    overflow-x: clip;
+    max-width: 100%;
+  }
+
+  img,
+  video,
+  iframe,
+  embed,
+  object {
+    max-width: 100%;
+  }
+
+  /* 10-11px metadata is unreadable on a phone; 12px is the floor. */
+  .text-\[10px\],
+  .text-\[11px\] {
+    font-size: 0.75rem;
+    line-height: 1rem;
+  }
+
+  /* Long Hebrew headlines and URLs wrap instead of widening the page. */
+  h1,
+  h2,
+  h3,
+  p,
+  a {
+    overflow-wrap: break-word;
+  }
+
+  /* Form fields at 16px stop iOS Safari from auto-zooming on focus. */
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}

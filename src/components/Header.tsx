@@ -42,7 +42,7 @@ const Header = () => {
       <div className="bg-surface-deep/60 text-muted-foreground">
         <div className="container flex items-center justify-between py-1.5">
           {/* Today's date differs between the build and the reader by design. */}
-          <span className="type-label-mono text-muted-foreground/70 normal-case" suppressHydrationWarning>
+          <span className="type-label-mono text-muted-foreground/70 normal-case truncate" suppressHydrationWarning>
             {new Date().toLocaleDateString("he-IL", {
               weekday: "long",
               year: "numeric",
@@ -121,6 +121,26 @@ const Header = () => {
           </div>
         </div>
       </div>
+
+      {/* Mobile category strip: one-thumb navigation without opening the
+          menu, the way every news app front page works on a phone. */}
+      <nav className="md:hidden border-t border-border/60" aria-label="קטגוריות">
+        <div className="flex gap-1 overflow-x-auto scrollbar-none px-3 py-1.5">
+          {categories.map((category) => (
+            <Link
+              key={category.slug}
+              to={categoryPath(category.slug)}
+              className={`press shrink-0 rounded-full px-3 py-1.5 text-[13px] font-semibold ${
+                activeCategory === category.slug
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-surface-2 text-foreground/80"
+              }`}
+            >
+              {category.name}
+            </Link>
+          ))}
+        </div>
+      </nav>
 
       {/* The logo's X, unrolled into a hairline. */}
       <div className="h-0.5 bg-gradient-brand" aria-hidden="true" />

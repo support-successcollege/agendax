@@ -204,7 +204,7 @@ const AccessibilityWidget = () => {
       <button
         onClick={() => setIsOpen(true)}
         aria-label="פתח תפריט נגישות"
-        className="fixed bottom-6 left-6 z-[9999] p-3 rounded-full bg-primary text-primary-foreground shadow-lg hover:scale-110 transition-transform focus:outline-hidden focus:ring-4 focus:ring-ring"
+        className="fixed bottom-4 left-4 md:bottom-6 md:left-6 z-[9999] p-2.5 md:p-3 rounded-full bg-primary text-primary-foreground shadow-lg hover:scale-110 transition-transform focus:outline-hidden focus:ring-4 focus:ring-ring"
       >
         <Accessibility className="w-6 h-6" />
       </button>

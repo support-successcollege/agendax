@@ -93,7 +93,7 @@ const LeadBlock = ({ articles }: { articles: Article[] }) => {
       </div>
 
       {seconds.length > 0 && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-4 gap-y-5 pt-5">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-3 gap-y-6 sm:gap-x-4 pt-5">
           {seconds.map((article) => (
             <StoryCard key={article.id} article={article} variant="card" />
           ))}

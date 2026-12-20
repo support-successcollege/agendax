@@ -35,11 +35,11 @@ const NewsTicker = ({ articles }: { articles: Article[] }) => {
 
         {/* One row on desktop; a horizontal scroll on phones, where four
             headlines cannot fit and truncating them all would say nothing. */}
-        <ul className="flex flex-1 min-w-0 overflow-x-auto scrollbar-none">
+        <ul className="flex flex-1 min-w-0 overflow-x-auto scrollbar-none snap-x snap-mandatory">
           {items.map((article) => (
             <li
               key={article.id}
-              className="min-w-[230px] flex-1 border-l border-border last:border-l-0 px-4 py-2.5 first:pr-0"
+              className="min-w-[78vw] snap-start sm:min-w-[230px] flex-1 border-l border-border last:border-l-0 px-4 py-2.5 first:pr-0"
             >
               <Link
                 to={`/article/${encodeURIComponent(article.slug || article.id)}`}
