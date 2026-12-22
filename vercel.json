@@ -11,6 +11,16 @@
     {
       "source": "/a/:code",
       "destination": "https://kjazrljlfreczicstymr.supabase.co/functions/v1/go?code=:code"
-    }
+    },
+    { "source": "/article/:slug*", "destination": "/index.html" },
+    { "source": "/category/:slug*", "destination": "/index.html" },
+    { "source": "/author/:slug*", "destination": "/index.html" },
+    { "source": "/courses/:slug*", "destination": "/index.html" },
+    { "source": "/events/:slug*", "destination": "/index.html" },
+    { "source": "/jobs/:slug*", "destination": "/index.html" },
+    { "source": "/admin/:path*", "destination": "/index.html" },
+    { "source": "/auth/:path*", "destination": "/index.html" },
+    { "source": "/reset-password", "destination": "/index.html" },
+    { "source": "/quick/:path*", "destination": "/index.html" }
   ]
 }
