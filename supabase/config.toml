@@ -119,3 +119,8 @@ verify_jwt = false
 # 401 here means every private-message link dies.
 [functions.go]
 verify_jwt = false
+
+# Polls comments on manual DM rules (collabs Meta sends no webhook for);
+# pg_cron carries the shared secret, the function authorizes cron-or-admin.
+[functions.meta-dm-poll]
+verify_jwt = false
