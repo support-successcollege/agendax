@@ -8,8 +8,10 @@ import { Loader2, Plus } from "lucide-react";
 /**
  * A rule for a post the panel did not publish — a collab uploaded from the
  * Instagram app, say. The publisher arms rules for its own posts; this form
- * inserts the same row by hand, so the webhook, the matching and the button
- * message are exactly the ones a panel post gets. Nothing here sends: the
+ * inserts the same row by hand, so the matching and the button message are
+ * exactly the ones a panel post gets. The one difference is discovery: Meta
+ * sends no webhook for another account's post, so manual rules are polled
+ * (poll_comments, meta-dm-poll every few minutes). Nothing here sends: the
  * global settings decide the wording, the public reply and the button label.
  */
 
@@ -106,6 +108,9 @@ const AdminManualDmRule = ({ messageTemplate, publicReply, defaultDays, onCreate
       public_reply: publicReply ? "שלחתי לך את הכתבה בפרטי 📩" : "",
       link_url: link,
       status: "active",
+      // Meta sends no webhook for a post another account published, even
+      // with us as coauthor, so a manual rule's comments are polled.
+      poll_comments: true,
       expires_at: new Date(Date.now() + days * 86_400_000).toISOString(),
       updated_at: new Date().toISOString(),
     });
