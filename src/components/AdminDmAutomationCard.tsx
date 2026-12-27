@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
+import AdminManualDmRule from "@/components/AdminManualDmRule";
 import {
   CheckCircle2,
   Copy,
@@ -32,9 +33,10 @@ import {
  * first is a form in Meta's dashboard, so the card hands over the exact values
  * to paste.
  *
- * The rules themselves are created by the publisher, not here: a post that
- * asks for a word arms the rule for its own post id, so the word a reader is
- * promised and the word the webhook listens for cannot drift apart.
+ * The rules are normally created by the publisher: a post that asks for a
+ * word arms the rule for its own post id, so the word a reader is promised
+ * and the word the webhook listens for cannot drift apart. A post published
+ * outside the panel (a collab from the app) gets the same row by hand below.
  */
 
 type Settings = {
@@ -621,6 +623,14 @@ const AdminDmAutomationCard = () => {
             </Button>
           </div>
         </div>
+
+        {/* ---------- manual rule for an existing post ---------- */}
+        <AdminManualDmRule
+          messageTemplate={settings.dm_message_template}
+          publicReply={settings.dm_public_reply}
+          defaultDays={settings.dm_window_days}
+          onCreated={() => void load()}
+        />
 
         {/* ---------- dry run ---------- */}
         <div className="space-y-2 rounded-xl border p-4">
