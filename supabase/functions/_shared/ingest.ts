@@ -1277,3 +1277,22 @@ export async function mirrorImageToBucket(
     return null;
   }
 }
+
+/** CORS preflight response, or null when the request is not OPTIONS. */
+export function preflight(req: Request): Response | null {
+  if (req.method !== "OPTIONS") return null;
+  return new Response("ok", { headers: corsHeaders });
+}
+
+/** True when the request carries a JWT of a user with the admin role. */
+export async function isAdminUser(req: Request): Promise<boolean> {
+  const authHeader = req.headers.get("Authorization") ?? "";
+  if (!authHeader.startsWith("Bearer ")) return false;
+  const userClient = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_ANON_KEY")!,
+    { global: { headers: { Authorization: authHeader } } },
+  );
+  const { data: isAdmin } = await userClient.rpc("has_role", { _role: "admin" });
+  return Boolean(isAdmin);
+}
