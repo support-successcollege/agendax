@@ -643,3 +643,20 @@ export async function publishLinkedIn(
 
 /** Meta Graph API base (used by meta-dm-poll to read IG comments). */
 export const GRAPH = "https://graph.facebook.com/v21.0";
+
+/** Credentials of a connected social account (social_accounts row), or null. */
+// deno-lint-ignore no-explicit-any
+export async function accountCredentials(supabase: any, platform: string): Promise<Creds | null> {
+  const { data } = await supabase
+    .from("social_accounts")
+    .select("credentials")
+    .eq("platform", platform)
+    .maybeSingle();
+  return (data?.credentials as Creds) ?? null;
+}
+
+/** Instagram account credentials, or null when not connected. */
+// deno-lint-ignore no-explicit-any
+export async function igCredentials(supabase: any): Promise<Creds | null> {
+  return accountCredentials(supabase, "instagram");
+}
