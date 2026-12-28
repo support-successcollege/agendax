@@ -640,3 +640,6 @@ export async function publishLinkedIn(
     return { externalId, warning: `הפוסט פורסם בלי תגובת הקישור: ${message}` };
   }
 }
+
+/** Meta Graph API base (used by meta-dm-poll to read IG comments). */
+export const GRAPH = "https://graph.facebook.com/v21.0";
